@@ -1,8 +1,8 @@
 package examples;
 
-import com.emailverify.sdk.EmailVerifyClient;
-import com.emailverify.sdk.exception.*;
-import com.emailverify.sdk.model.*;
+import com.billionverify.sdk.BillionVerifyClient;
+import com.billionverify.sdk.exception.*;
+import com.billionverify.sdk.model.*;
 
 import java.io.File;
 import java.io.FileWriter;
@@ -25,7 +25,7 @@ public class FileUploadExample {
             System.exit(1);
         }
 
-        try (var client = EmailVerifyClient.builder(apiKey).build()) {
+        try (var client = BillionVerifyClient.builder(apiKey).build()) {
             // Create a sample CSV file for testing
             File testFile = createSampleCsvFile();
 
@@ -59,7 +59,7 @@ public class FileUploadExample {
     /**
      * File upload and async verification example.
      */
-    private static void fileUploadExample(EmailVerifyClient client, File file) throws EmailVerifyException, IOException {
+    private static void fileUploadExample(BillionVerifyClient client, File file) throws BillionVerifyException, IOException {
         System.out.println("\n=== File Upload Example ===");
 
         // Upload file for verification
@@ -129,7 +129,7 @@ public class FileUploadExample {
     /**
      * Download results example with filters.
      */
-    private static void downloadResultsExample(EmailVerifyClient client, String jobId) throws EmailVerifyException, IOException {
+    private static void downloadResultsExample(BillionVerifyClient client, String jobId) throws BillionVerifyException, IOException {
         System.out.println("\n=== Download Results Example ===");
 
         // Get download URL for all results
@@ -193,7 +193,7 @@ public class FileUploadExample {
     /**
      * Advanced file upload with all options.
      */
-    private static void advancedFileUploadExample(EmailVerifyClient client, File file) throws EmailVerifyException {
+    private static void advancedFileUploadExample(BillionVerifyClient client, File file) throws BillionVerifyException {
         System.out.println("\n=== Advanced File Upload Example ===");
 
         // Upload with all options
@@ -226,7 +226,7 @@ public class FileUploadExample {
     /**
      * Example showing manual polling (alternative to waitForFileJobCompletion).
      */
-    private static void manualPollingExample(EmailVerifyClient client, String taskId) throws EmailVerifyException, InterruptedException {
+    private static void manualPollingExample(BillionVerifyClient client, String taskId) throws BillionVerifyException, InterruptedException {
         System.out.println("\n=== Manual Polling Example ===");
 
         int maxAttempts = 60;

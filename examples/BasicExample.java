@@ -1,8 +1,8 @@
 package examples;
 
-import com.emailverify.sdk.EmailVerifyClient;
-import com.emailverify.sdk.exception.*;
-import com.emailverify.sdk.model.*;
+import com.billionverify.sdk.BillionVerifyClient;
+import com.billionverify.sdk.exception.*;
+import com.billionverify.sdk.model.*;
 
 import java.util.List;
 
@@ -20,7 +20,7 @@ public class BasicExample {
             System.exit(1);
         }
 
-        try (var client = EmailVerifyClient.builder(apiKey).build()) {
+        try (var client = BillionVerifyClient.builder(apiKey).build()) {
             // Run examples
             healthCheckExample(client);
             singleVerificationExample(client);
@@ -35,7 +35,7 @@ public class BasicExample {
     /**
      * Health check example - no authentication required.
      */
-    private static void healthCheckExample(EmailVerifyClient client) throws EmailVerifyException {
+    private static void healthCheckExample(BillionVerifyClient client) throws BillionVerifyException {
         System.out.println("\n=== Health Check ===");
 
         HealthResponse health = client.healthCheck();
@@ -47,7 +47,7 @@ public class BasicExample {
     /**
      * Single email verification example.
      */
-    private static void singleVerificationExample(EmailVerifyClient client) throws EmailVerifyException {
+    private static void singleVerificationExample(BillionVerifyClient client) throws BillionVerifyException {
         System.out.println("\n=== Single Email Verification ===");
 
         // Basic verification
@@ -97,7 +97,7 @@ public class BasicExample {
     /**
      * Batch verification example (synchronous, max 50 emails).
      */
-    private static void batchVerificationExample(EmailVerifyClient client) throws EmailVerifyException {
+    private static void batchVerificationExample(BillionVerifyClient client) throws BillionVerifyException {
         System.out.println("\n=== Batch Email Verification ===");
 
         List<String> emails = List.of(
@@ -154,7 +154,7 @@ public class BasicExample {
     /**
      * Credits example.
      */
-    private static void creditsExample(EmailVerifyClient client) throws EmailVerifyException {
+    private static void creditsExample(BillionVerifyClient client) throws BillionVerifyException {
         System.out.println("\n=== Credits Information ===");
 
         CreditsResponse credits = client.getCredits();
@@ -176,7 +176,7 @@ public class BasicExample {
     /**
      * Error handling example.
      */
-    private static void errorHandlingExample(EmailVerifyClient client) {
+    private static void errorHandlingExample(BillionVerifyClient client) {
         System.out.println("\n=== Error Handling Example ===");
 
         try {
@@ -197,7 +197,7 @@ public class BasicExample {
             System.err.println("Resource not found: " + e.getMessage());
         } catch (TimeoutException e) {
             System.err.println("Request timed out: " + e.getMessage());
-        } catch (EmailVerifyException e) {
+        } catch (BillionVerifyException e) {
             System.err.printf("API error [%s]: %s%n", e.getErrorCode(), e.getMessage());
         }
     }

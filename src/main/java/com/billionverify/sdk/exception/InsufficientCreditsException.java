@@ -1,6 +1,6 @@
-package com.emailverify.sdk.exception;
+package com.billionverify.sdk.exception;
 
-public class InsufficientCreditsException extends EmailVerifyException {
+public class InsufficientCreditsException extends BillionVerifyException {
     public InsufficientCreditsException() {
         this("Insufficient credits");
     }

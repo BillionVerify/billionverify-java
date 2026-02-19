@@ -1,6 +1,6 @@
-package com.emailverify.sdk.exception;
+package com.billionverify.sdk.exception;
 
-public class AuthenticationException extends EmailVerifyException {
+public class AuthenticationException extends BillionVerifyException {
     public AuthenticationException() {
         this("Invalid or missing API key");
     }

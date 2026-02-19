@@ -1,15 +1,15 @@
-package com.emailverify.sdk.exception;
+package com.billionverify.sdk.exception;
 
-public class EmailVerifyException extends Exception {
+public class BillionVerifyException extends Exception {
     private final String errorCode;
     private final int statusCode;
     private final String details;
 
-    public EmailVerifyException(String message, String errorCode, int statusCode) {
+    public BillionVerifyException(String message, String errorCode, int statusCode) {
         this(message, errorCode, statusCode, null);
     }
 
-    public EmailVerifyException(String message, String errorCode, int statusCode, String details) {
+    public BillionVerifyException(String message, String errorCode, int statusCode, String details) {
         super(message);
         this.errorCode = errorCode;
         this.statusCode = statusCode;

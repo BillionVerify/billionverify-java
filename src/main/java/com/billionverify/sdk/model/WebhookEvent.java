@@ -1,4 +1,4 @@
-package com.emailverify.sdk.model;
+package com.billionverify.sdk.model;
 
 /**
  * Available webhook events.

@@ -5,13 +5,13 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>io.github.billionverifier</groupId>
-    <artifactId>emailverify-java</artifactId>
+    <artifactId>billionverify-java</artifactId>
     <version>1.0.3</version>
     <packaging>jar</packaging>
 
-    <name>EmailVerify Java SDK</name>
-    <description>Official EmailVerify Java SDK for email verification</description>
-    <url>https://github.com/emailverify-ai/java-sdk</url>
+    <name>BillionVerify Java SDK</name>
+    <description>Official BillionVerify Java SDK for email verification</description>
+    <url>https://github.com/BillionVerify/java-sdk</url>
 
     <licenses>
         <license>
@@ -22,17 +22,17 @@
 
     <developers>
         <developer>
-            <name>EmailVerify</name>
-            <email>support@emailverify.ai</email>
-            <organization>EmailVerify</organization>
-            <organizationUrl>https://emailverify.ai</organizationUrl>
+            <name>BillionVerify</name>
+            <email>support@billionverify.com</email>
+            <organization>BillionVerify</organization>
+            <organizationUrl>https://billionverify.com</organizationUrl>
         </developer>
     </developers>
 
     <scm>
-        <connection>scm:git:git://github.com/emailverify-ai/java-sdk.git</connection>
-        <developerConnection>scm:git:ssh://github.com:emailverify-ai/java-sdk.git</developerConnection>
-        <url>https://github.com/emailverify-ai/java-sdk/tree/main</url>
+        <connection>scm:git:git://github.com/BillionVerify/java-sdk.git</connection>
+        <developerConnection>scm:git:ssh://github.com:BillionVerify/java-sdk.git</developerConnection>
+        <url>https://github.com/BillionVerify/java-sdk/tree/main</url>
     </scm>
 
     <properties>

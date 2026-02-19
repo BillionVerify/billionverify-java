@@ -1,7 +1,7 @@
-package com.emailverify.sdk;
+package com.billionverify.sdk;
 
-import com.emailverify.sdk.exception.*;
-import com.emailverify.sdk.model.*;
+import com.billionverify.sdk.exception.*;
+import com.billionverify.sdk.model.*;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
@@ -13,16 +13,16 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class EmailVerifyClientTest {
+class BillionVerifyClientTest {
     private MockWebServer mockServer;
-    private EmailVerifyClient client;
+    private BillionVerifyClient client;
 
     @BeforeEach
     void setUp() throws IOException {
         mockServer = new MockWebServer();
         mockServer.start();
 
-        client = EmailVerifyClient.builder("test-api-key")
+        client = BillionVerifyClient.builder("test-api-key")
             .baseUrl(mockServer.url("/").toString())
             .timeout(Duration.ofSeconds(10))
             .retries(1)
@@ -38,23 +38,23 @@ class EmailVerifyClientTest {
     @Test
     void builderRequiresApiKey() {
         assertThrows(IllegalArgumentException.class, () ->
-            EmailVerifyClient.builder("").build()
+            BillionVerifyClient.builder("").build()
         );
         assertThrows(IllegalArgumentException.class, () ->
-            EmailVerifyClient.builder(null).build()
+            BillionVerifyClient.builder(null).build()
         );
     }
 
     @Test
     void builderWithDefaultOptions() {
-        var client = EmailVerifyClient.builder("test-key").build();
+        var client = BillionVerifyClient.builder("test-key").build();
         assertNotNull(client);
         client.close();
     }
 
     @Test
     void builderWithCustomOptions() {
-        var client = EmailVerifyClient.builder("test-key")
+        var client = BillionVerifyClient.builder("test-key")
             .baseUrl("https://custom.api.com")
             .timeout(Duration.ofSeconds(60))
             .retries(5)
@@ -493,7 +493,7 @@ class EmailVerifyClientTest {
         // Pre-computed valid signature
         String signature = "sha256=ad386d9a61a0540a089d2955a07280771439f9f8c41a4b94cd404a740061c3d9";
 
-        boolean result = EmailVerifyClient.verifyWebhookSignature(payload, signature, secret);
+        boolean result = BillionVerifyClient.verifyWebhookSignature(payload, signature, secret);
 
         assertTrue(result);
     }
@@ -504,7 +504,7 @@ class EmailVerifyClientTest {
         String secret = "test-secret";
         String signature = "sha256=invalid";
 
-        boolean result = EmailVerifyClient.verifyWebhookSignature(payload, signature, secret);
+        boolean result = BillionVerifyClient.verifyWebhookSignature(payload, signature, secret);
 
         assertFalse(result);
     }

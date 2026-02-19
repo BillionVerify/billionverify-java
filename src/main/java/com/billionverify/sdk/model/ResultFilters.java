@@ -1,4 +1,4 @@
-package com.emailverify.sdk.model;
+package com.billionverify.sdk.model;
 
 /**
  * Filters for downloading verification results.

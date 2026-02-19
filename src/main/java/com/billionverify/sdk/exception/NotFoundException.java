@@ -1,6 +1,6 @@
-package com.emailverify.sdk.exception;
+package com.billionverify.sdk.exception;
 
-public class NotFoundException extends EmailVerifyException {
+public class NotFoundException extends BillionVerifyException {
     public NotFoundException() {
         this("Resource not found");
     }

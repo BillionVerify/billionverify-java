@@ -1,6 +1,6 @@
-package com.emailverify.sdk.exception;
+package com.billionverify.sdk.exception;
 
-public class TimeoutException extends EmailVerifyException {
+public class TimeoutException extends BillionVerifyException {
     public TimeoutException() {
         this("Request timed out");
     }

@@ -1,4 +1,4 @@
-package com.emailverify.sdk.model;
+package com.billionverify.sdk.model;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;

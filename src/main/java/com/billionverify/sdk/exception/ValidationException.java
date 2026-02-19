@@ -1,6 +1,6 @@
-package com.emailverify.sdk.exception;
+package com.billionverify.sdk.exception;
 
-public class ValidationException extends EmailVerifyException {
+public class ValidationException extends BillionVerifyException {
     public ValidationException(String message) {
         this(message, null);
     }

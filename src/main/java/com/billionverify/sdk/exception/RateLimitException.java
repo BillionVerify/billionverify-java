@@ -1,6 +1,6 @@
-package com.emailverify.sdk.exception;
+package com.billionverify.sdk.exception;
 
-public class RateLimitException extends EmailVerifyException {
+public class RateLimitException extends BillionVerifyException {
     private final int retryAfter;
 
     public RateLimitException() {

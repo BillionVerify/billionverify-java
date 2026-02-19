@@ -1,8 +1,8 @@
 package examples;
 
-import com.emailverify.sdk.EmailVerifyClient;
-import com.emailverify.sdk.exception.*;
-import com.emailverify.sdk.model.*;
+import com.billionverify.sdk.BillionVerifyClient;
+import com.billionverify.sdk.exception.*;
+import com.billionverify.sdk.model.*;
 
 import java.util.List;
 
@@ -20,7 +20,7 @@ public class WebhookExample {
             System.exit(1);
         }
 
-        try (var client = EmailVerifyClient.builder(apiKey).build()) {
+        try (var client = BillionVerifyClient.builder(apiKey).build()) {
             // Run examples
             createWebhookExample(client);
             listWebhooksExample(client);
@@ -34,12 +34,12 @@ public class WebhookExample {
     /**
      * Create webhook example.
      */
-    private static void createWebhookExample(EmailVerifyClient client) throws EmailVerifyException {
+    private static void createWebhookExample(BillionVerifyClient client) throws BillionVerifyException {
         System.out.println("\n=== Create Webhook Example ===");
 
         // Create a webhook for file completion events
         Webhook webhook = client.createWebhook(
-            "https://your-app.com/webhooks/emailverify",
+            "https://your-app.com/webhooks/billionverify",
             List.of(WebhookEvent.FILE_COMPLETED, WebhookEvent.FILE_FAILED)
         );
 
@@ -78,7 +78,7 @@ public class WebhookExample {
     /**
      * List webhooks example.
      */
-    private static void listWebhooksExample(EmailVerifyClient client) throws EmailVerifyException {
+    private static void listWebhooksExample(BillionVerifyClient client) throws BillionVerifyException {
         System.out.println("\n=== List Webhooks Example ===");
 
         // Create a test webhook first
@@ -111,7 +111,7 @@ public class WebhookExample {
     /**
      * Delete webhook example.
      */
-    private static void deleteWebhookExample(EmailVerifyClient client) throws EmailVerifyException {
+    private static void deleteWebhookExample(BillionVerifyClient client) throws BillionVerifyException {
         System.out.println("\n=== Delete Webhook Example ===");
 
         // Create a webhook to delete
@@ -151,7 +151,7 @@ public class WebhookExample {
                     "valid_emails": 800,
                     "invalid_emails": 150,
                     "unknown_emails": 50,
-                    "download_url": "https://api.emailverify.ai/v1/verify/file/job_abc123/results"
+                    "download_url": "https://api.billionverify.com/v1/verify/file/job_abc123/results"
                 }
             }
             """;
@@ -163,7 +163,7 @@ public class WebhookExample {
         String secret = "whsec_your_secret_here";
 
         // Verify the signature
-        boolean isValid = EmailVerifyClient.verifyWebhookSignature(payload, signature, secret);
+        boolean isValid = BillionVerifyClient.verifyWebhookSignature(payload, signature, secret);
 
         if (isValid) {
             System.out.println("Signature is VALID - request is authentic");
@@ -177,14 +177,14 @@ public class WebhookExample {
         System.out.println("\n--- Example Webhook Handler (pseudo-code) ---");
         System.out.println("""
             // In your webhook endpoint handler:
-            @PostMapping("/webhooks/emailverify")
+            @PostMapping("/webhooks/billionverify")
             public ResponseEntity<String> handleWebhook(
                     @RequestBody String payload,
                     @RequestHeader("X-Webhook-Signature") String signature) {
 
                 String webhookSecret = System.getenv("EMAILVERIFY_WEBHOOK_SECRET");
 
-                boolean isValid = EmailVerifyClient.verifyWebhookSignature(
+                boolean isValid = BillionVerifyClient.verifyWebhookSignature(
                     payload,
                     signature,
                     webhookSecret
@@ -246,7 +246,7 @@ public class WebhookExample {
                     "disposable_emails": 10,
                     "credits_used": 1000,
                     "process_time_seconds": 45.5,
-                    "download_url": "https://api.emailverify.ai/v1/verify/file/job_abc123/results"
+                    "download_url": "https://api.billionverify.com/v1/verify/file/job_abc123/results"
                 }
             }
             """);

@@ -1,8 +1,8 @@
-# EmailVerify Java SDK
+# BillionVerify Java SDK
 
-Official EmailVerify Java SDK for email verification.
+Official BillionVerify Java SDK for email verification.
 
-**Documentation:** https://emailverify.ai/docs
+**Documentation:** https://billionverify.com/docs
 
 ## Requirements
 
@@ -22,7 +22,7 @@ Official EmailVerify Java SDK for email verification.
 </repositories>
 
 <dependency>
-    <groupId>com.github.emailverify-ai</groupId>
+    <groupId>com.github.BillionVerify</groupId>
     <artifactId>java-sdk</artifactId>
     <version>v1.0.0</version>
 </dependency>
@@ -36,20 +36,20 @@ repositories {
 }
 
 dependencies {
-    implementation 'com.github.emailverify-ai:java-sdk:v1.0.0'
+    implementation 'com.github.BillionVerify:java-sdk:v1.0.0'
 }
 ```
 
 ## Quick Start
 
 ```java
-import com.emailverify.sdk.EmailVerifyClient;
-import com.emailverify.sdk.model.VerifyResponse;
-import com.emailverify.sdk.model.Status;
+import com.billionverify.sdk.BillionVerifyClient;
+import com.billionverify.sdk.model.VerifyResponse;
+import com.billionverify.sdk.model.Status;
 
 public class Main {
     public static void main(String[] args) throws Exception {
-        try (var client = EmailVerifyClient.builder("your-api-key").build()) {
+        try (var client = BillionVerifyClient.builder("your-api-key").build()) {
             VerifyResponse result = client.verify("user@example.com");
             System.out.println(result.status());        // Status.VALID, Status.INVALID, etc.
             System.out.println(result.isDeliverable()); // true or false
@@ -61,8 +61,8 @@ public class Main {
 ## Configuration
 
 ```java
-var client = EmailVerifyClient.builder("your-api-key")
-    .baseUrl("https://api.emailverify.ai")       // Optional
+var client = BillionVerifyClient.builder("your-api-key")
+    .baseUrl("https://api.billionverify.com")       // Optional
     .timeout(Duration.ofSeconds(30))             // Optional (default: 30s)
     .retries(3)                                  // Optional (default: 3)
     .build();
@@ -71,7 +71,7 @@ var client = EmailVerifyClient.builder("your-api-key")
 ## Health Check
 
 ```java
-import com.emailverify.sdk.model.HealthResponse;
+import com.billionverify.sdk.model.HealthResponse;
 
 // No authentication required
 HealthResponse health = client.healthCheck();
@@ -84,8 +84,8 @@ System.out.println(health.time());    // timestamp
 Uses the `/verify/single` endpoint.
 
 ```java
-import com.emailverify.sdk.model.VerifyResponse;
-import com.emailverify.sdk.model.Status;
+import com.billionverify.sdk.model.VerifyResponse;
+import com.billionverify.sdk.model.Status;
 
 // Basic verification
 VerifyResponse result = client.verify("user@example.com");
@@ -116,9 +116,9 @@ System.out.println(result.creditsUsed());     // 1
 Synchronous batch verification with maximum 50 emails per request.
 
 ```java
-import com.emailverify.sdk.model.BatchVerifyResponse;
-import com.emailverify.sdk.model.VerificationResult;
-import com.emailverify.sdk.model.Status;
+import com.billionverify.sdk.model.BatchVerifyResponse;
+import com.billionverify.sdk.model.VerificationResult;
+import com.billionverify.sdk.model.Status;
 
 // Verify batch (max 50 emails)
 BatchVerifyResponse batch = client.verifyBatch(
@@ -153,9 +153,9 @@ for (VerificationResult result : batch.results()) {
 For large email lists, use file upload for asynchronous processing.
 
 ```java
-import com.emailverify.sdk.model.FileUploadResponse;
-import com.emailverify.sdk.model.FileJobResponse;
-import com.emailverify.sdk.model.ResultFilters;
+import com.billionverify.sdk.model.FileUploadResponse;
+import com.billionverify.sdk.model.FileJobResponse;
+import com.billionverify.sdk.model.ResultFilters;
 import java.io.File;
 import java.time.Duration;
 
@@ -208,7 +208,7 @@ System.out.println(completed.downloadUrl());   // URL to download results
 Download verification results with optional filtering.
 
 ```java
-import com.emailverify.sdk.model.ResultFilters;
+import com.billionverify.sdk.model.ResultFilters;
 
 // Get download URL
 String url = client.getFileResultsUrl(jobId);
@@ -233,7 +233,7 @@ Files.write(Path.of("results.csv"), data);
 ## Credits
 
 ```java
-import com.emailverify.sdk.model.CreditsResponse;
+import com.billionverify.sdk.model.CreditsResponse;
 
 CreditsResponse credits = client.getCredits();
 
@@ -249,17 +249,17 @@ System.out.println(credits.lastUpdated());      // "2024-01-15T10:30:00Z"
 ## Webhooks
 
 ```java
-import com.emailverify.sdk.model.Webhook;
-import com.emailverify.sdk.model.WebhookEvent;
+import com.billionverify.sdk.model.Webhook;
+import com.billionverify.sdk.model.WebhookEvent;
 
 // Create a webhook
 Webhook webhook = client.createWebhook(
-    "https://your-app.com/webhooks/emailverify",
+    "https://your-app.com/webhooks/billionverify",
     List.of(WebhookEvent.FILE_COMPLETED, WebhookEvent.FILE_FAILED)
 );
 
 System.out.println(webhook.id());        // "wh_abc123"
-System.out.println(webhook.url());       // "https://your-app.com/webhooks/emailverify"
+System.out.println(webhook.url());       // "https://your-app.com/webhooks/billionverify"
 System.out.println(webhook.events());    // ["file.completed", "file.failed"]
 System.out.println(webhook.secret());    // "whsec_xxx" - Store this securely!
 System.out.println(webhook.isActive());  // true
@@ -271,7 +271,7 @@ List<Webhook> webhooks = client.listWebhooks();
 client.deleteWebhook(webhook.id());
 
 // Verify webhook signature
-boolean isValid = EmailVerifyClient.verifyWebhookSignature(
+boolean isValid = BillionVerifyClient.verifyWebhookSignature(
     rawBody,          // Raw request body
     signatureHeader,  // X-Webhook-Signature header
     webhookSecret     // Secret from webhook creation
@@ -300,7 +300,7 @@ boolean isValid = EmailVerifyClient.verifyWebhookSignature(
 ## Error Handling
 
 ```java
-import com.emailverify.sdk.exception.*;
+import com.billionverify.sdk.exception.*;
 
 try {
     VerifyResponse result = client.verify("user@example.com");
@@ -317,7 +317,7 @@ try {
     System.out.println("Resource not found");
 } catch (TimeoutException e) {
     System.out.println("Request timed out");
-} catch (EmailVerifyException e) {
+} catch (BillionVerifyException e) {
     System.out.printf("Error [%s]: %s%n", e.getErrorCode(), e.getMessage());
 }
 ```
@@ -327,7 +327,7 @@ try {
 The client implements `AutoCloseable` for proper resource management:
 
 ```java
-try (var client = EmailVerifyClient.builder("your-api-key").build()) {
+try (var client = BillionVerifyClient.builder("your-api-key").build()) {
     VerifyResponse result = client.verify("user@example.com");
     System.out.println(result.status());
 }

@@ -1,7 +1,7 @@
-package com.emailverify.sdk;
+package com.billionverify.sdk;
 
-import com.emailverify.sdk.exception.*;
-import com.emailverify.sdk.model.*;
+import com.billionverify.sdk.exception.*;
+import com.billionverify.sdk.model.*;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -20,11 +20,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-public class EmailVerifyClient implements AutoCloseable {
-    private static final String DEFAULT_BASE_URL = "https://api.emailverify.ai";
+public class BillionVerifyClient implements AutoCloseable {
+    private static final String DEFAULT_BASE_URL = "https://api.billionverify.com";
     private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(30);
     private static final int DEFAULT_RETRIES = 3;
-    private static final String USER_AGENT = "emailverify-java/1.0.0";
+    private static final String USER_AGENT = "billionverify-java/1.0.0";
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
     private static final int MAX_BATCH_EMAILS = 50;
 
@@ -34,7 +34,7 @@ public class EmailVerifyClient implements AutoCloseable {
     private final OkHttpClient httpClient;
     private final ObjectMapper objectMapper;
 
-    private EmailVerifyClient(Builder builder) {
+    private BillionVerifyClient(Builder builder) {
         this.apiKey = builder.apiKey;
         this.baseUrl = builder.baseUrl != null ? builder.baseUrl.replaceAll("/$", "") : DEFAULT_BASE_URL;
         this.retries = builder.retries > 0 ? builder.retries : DEFAULT_RETRIES;
@@ -54,37 +54,37 @@ public class EmailVerifyClient implements AutoCloseable {
         return new Builder(apiKey);
     }
 
-    private <T> T request(String method, String path, Object body, Class<T> responseClass) throws EmailVerifyException {
+    private <T> T request(String method, String path, Object body, Class<T> responseClass) throws BillionVerifyException {
         return requestWithRetry(method, path, body, responseClass, 1, true);
     }
 
-    private <T> T request(String method, String path, Object body, TypeReference<T> typeReference) throws EmailVerifyException {
+    private <T> T request(String method, String path, Object body, TypeReference<T> typeReference) throws BillionVerifyException {
         return requestWithRetry(method, path, body, typeReference, 1, true);
     }
 
-    private <T> T requestNoAuth(String method, String path, Object body, Class<T> responseClass) throws EmailVerifyException {
+    private <T> T requestNoAuth(String method, String path, Object body, Class<T> responseClass) throws BillionVerifyException {
         return requestWithRetry(method, path, body, responseClass, 1, false);
     }
 
-    private <T> T requestWithRetry(String method, String path, Object body, Class<T> responseClass, int attempt, boolean requireAuth) throws EmailVerifyException {
+    private <T> T requestWithRetry(String method, String path, Object body, Class<T> responseClass, int attempt, boolean requireAuth) throws BillionVerifyException {
         try {
             Response response = executeRequest(method, path, body, requireAuth);
             return handleResponse(response, method, path, body, responseClass, null, attempt, requireAuth);
         } catch (IOException e) {
-            throw new EmailVerifyException("Network error: " + e.getMessage(), "NETWORK_ERROR", 0);
+            throw new BillionVerifyException("Network error: " + e.getMessage(), "NETWORK_ERROR", 0);
         }
     }
 
-    private <T> T requestWithRetry(String method, String path, Object body, TypeReference<T> typeReference, int attempt, boolean requireAuth) throws EmailVerifyException {
+    private <T> T requestWithRetry(String method, String path, Object body, TypeReference<T> typeReference, int attempt, boolean requireAuth) throws BillionVerifyException {
         try {
             Response response = executeRequest(method, path, body, requireAuth);
             return handleResponse(response, method, path, body, null, typeReference, attempt, requireAuth);
         } catch (IOException e) {
-            throw new EmailVerifyException("Network error: " + e.getMessage(), "NETWORK_ERROR", 0);
+            throw new BillionVerifyException("Network error: " + e.getMessage(), "NETWORK_ERROR", 0);
         }
     }
 
-    private Response executeRequest(String method, String path, Object body, boolean requireAuth) throws IOException, EmailVerifyException {
+    private Response executeRequest(String method, String path, Object body, boolean requireAuth) throws IOException, BillionVerifyException {
         String url = baseUrl + path;
 
         Request.Builder requestBuilder = new Request.Builder()
@@ -137,7 +137,7 @@ public class EmailVerifyClient implements AutoCloseable {
     @SuppressWarnings("unchecked")
     private <T> T handleResponse(Response response, String method, String path, Object body,
                                   Class<T> responseClass, TypeReference<T> typeReference, int attempt, boolean requireAuth)
-            throws EmailVerifyException, IOException {
+            throws BillionVerifyException, IOException {
 
         int statusCode = response.code();
         ResponseBody responseBody = response.body();
@@ -181,7 +181,7 @@ public class EmailVerifyClient implements AutoCloseable {
     private <T> T handleErrorResponse(int statusCode, String responseString, Response response,
                                        String method, String path, Object body,
                                        Class<T> responseClass, TypeReference<T> typeReference, int attempt, boolean requireAuth)
-            throws EmailVerifyException {
+            throws BillionVerifyException {
 
         String message;
         String code;
@@ -232,9 +232,9 @@ public class EmailVerifyClient implements AutoCloseable {
                         return requestWithRetry(method, path, body, typeReference, attempt + 1, requireAuth);
                     }
                 }
-                throw new EmailVerifyException(message, code, statusCode);
+                throw new BillionVerifyException(message, code, statusCode);
             }
-            default -> throw new EmailVerifyException(message, code, statusCode, details);
+            default -> throw new BillionVerifyException(message, code, statusCode, details);
         }
     }
 
@@ -251,7 +251,7 @@ public class EmailVerifyClient implements AutoCloseable {
     /**
      * Perform a health check. No authentication required.
      */
-    public HealthResponse healthCheck() throws EmailVerifyException {
+    public HealthResponse healthCheck() throws BillionVerifyException {
         return requestNoAuth("GET", "/health", null, HealthResponse.class);
     }
 
@@ -260,14 +260,14 @@ public class EmailVerifyClient implements AutoCloseable {
     /**
      * Verify a single email address.
      */
-    public VerifyResponse verify(String email) throws EmailVerifyException {
+    public VerifyResponse verify(String email) throws BillionVerifyException {
         return verify(email, true);
     }
 
     /**
      * Verify a single email address with options.
      */
-    public VerifyResponse verify(String email, boolean checkSmtp) throws EmailVerifyException {
+    public VerifyResponse verify(String email, boolean checkSmtp) throws BillionVerifyException {
         Map<String, Object> payload = new HashMap<>();
         payload.put("email", email);
         payload.put("check_smtp", checkSmtp);
@@ -281,7 +281,7 @@ public class EmailVerifyClient implements AutoCloseable {
      * Verify multiple email addresses synchronously.
      * Maximum 50 emails per request.
      */
-    public BatchVerifyResponse verifyBatch(List<String> emails) throws EmailVerifyException {
+    public BatchVerifyResponse verifyBatch(List<String> emails) throws BillionVerifyException {
         return verifyBatch(emails, true);
     }
 
@@ -289,7 +289,7 @@ public class EmailVerifyClient implements AutoCloseable {
      * Verify multiple email addresses synchronously with options.
      * Maximum 50 emails per request.
      */
-    public BatchVerifyResponse verifyBatch(List<String> emails, boolean checkSmtp) throws EmailVerifyException {
+    public BatchVerifyResponse verifyBatch(List<String> emails, boolean checkSmtp) throws BillionVerifyException {
         if (emails.size() > MAX_BATCH_EMAILS) {
             throw new ValidationException("Maximum " + MAX_BATCH_EMAILS + " emails per batch request. For larger lists, use file upload.");
         }
@@ -306,7 +306,7 @@ public class EmailVerifyClient implements AutoCloseable {
     /**
      * Upload a file for verification.
      */
-    public FileUploadResponse uploadFile(File file) throws EmailVerifyException {
+    public FileUploadResponse uploadFile(File file) throws BillionVerifyException {
         return uploadFile(file, true, null, true);
     }
 
@@ -318,7 +318,7 @@ public class EmailVerifyClient implements AutoCloseable {
      * @param emailColumn     Column name containing email addresses (auto-detected if null)
      * @param preserveOriginal Keep original columns in result file
      */
-    public FileUploadResponse uploadFile(File file, boolean checkSmtp, String emailColumn, boolean preserveOriginal) throws EmailVerifyException {
+    public FileUploadResponse uploadFile(File file, boolean checkSmtp, String emailColumn, boolean preserveOriginal) throws BillionVerifyException {
         Map<String, String> fields = new HashMap<>();
         fields.put("check_smtp", String.valueOf(checkSmtp));
         fields.put("preserve_original", String.valueOf(preserveOriginal));
@@ -339,7 +339,7 @@ public class EmailVerifyClient implements AutoCloseable {
             return handleErrorResponse(statusCode, responseString, response, "POST", "/v1/verify/file", null,
                 FileUploadResponse.class, null, 1, true);
         } catch (IOException e) {
-            throw new EmailVerifyException("Network error: " + e.getMessage(), "NETWORK_ERROR", 0);
+            throw new BillionVerifyException("Network error: " + e.getMessage(), "NETWORK_ERROR", 0);
         }
     }
 
@@ -348,7 +348,7 @@ public class EmailVerifyClient implements AutoCloseable {
     /**
      * Get the status of a file verification job.
      */
-    public FileJobResponse getFileJobStatus(String jobId) throws EmailVerifyException {
+    public FileJobResponse getFileJobStatus(String jobId) throws BillionVerifyException {
         return getFileJobStatus(jobId, null);
     }
 
@@ -358,7 +358,7 @@ public class EmailVerifyClient implements AutoCloseable {
      * @param jobId   The job ID
      * @param timeout Long-polling timeout in seconds (0-300). If set, request waits until job completes or timeout.
      */
-    public FileJobResponse getFileJobStatus(String jobId, Integer timeout) throws EmailVerifyException {
+    public FileJobResponse getFileJobStatus(String jobId, Integer timeout) throws BillionVerifyException {
         StringBuilder path = new StringBuilder("/v1/verify/file/").append(jobId);
         if (timeout != null && timeout > 0) {
             if (timeout > 300) {
@@ -373,7 +373,7 @@ public class EmailVerifyClient implements AutoCloseable {
     /**
      * Wait for file job completion using long-polling.
      */
-    public FileJobResponse waitForFileJobCompletion(String jobId) throws EmailVerifyException {
+    public FileJobResponse waitForFileJobCompletion(String jobId) throws BillionVerifyException {
         return waitForFileJobCompletion(jobId, Duration.ofMinutes(10));
     }
 
@@ -381,7 +381,7 @@ public class EmailVerifyClient implements AutoCloseable {
      * Wait for file job completion with custom max wait time.
      * Uses long-polling with 60-second intervals.
      */
-    public FileJobResponse waitForFileJobCompletion(String jobId, Duration maxWait) throws EmailVerifyException {
+    public FileJobResponse waitForFileJobCompletion(String jobId, Duration maxWait) throws BillionVerifyException {
         long startTime = System.currentTimeMillis();
         long maxWaitMillis = maxWait.toMillis();
 
@@ -403,7 +403,7 @@ public class EmailVerifyClient implements AutoCloseable {
      * Get the download URL for file verification results.
      * Returns the URL to download the results file.
      */
-    public String getFileResultsUrl(String jobId) throws EmailVerifyException {
+    public String getFileResultsUrl(String jobId) throws BillionVerifyException {
         return getFileResultsUrl(jobId, null);
     }
 
@@ -413,7 +413,7 @@ public class EmailVerifyClient implements AutoCloseable {
      * @param jobId   The job ID
      * @param filters Optional filters to include only specific result types
      */
-    public String getFileResultsUrl(String jobId, ResultFilters filters) throws EmailVerifyException {
+    public String getFileResultsUrl(String jobId, ResultFilters filters) throws BillionVerifyException {
         StringBuilder path = new StringBuilder("/v1/verify/file/").append(jobId).append("/results");
 
         if (filters != null) {
@@ -453,14 +453,14 @@ public class EmailVerifyClient implements AutoCloseable {
     /**
      * Download file verification results as a byte array.
      */
-    public byte[] downloadFileResults(String jobId) throws EmailVerifyException {
+    public byte[] downloadFileResults(String jobId) throws BillionVerifyException {
         return downloadFileResults(jobId, null);
     }
 
     /**
      * Download file verification results as a byte array with filters.
      */
-    public byte[] downloadFileResults(String jobId, ResultFilters filters) throws EmailVerifyException {
+    public byte[] downloadFileResults(String jobId, ResultFilters filters) throws BillionVerifyException {
         String url = getFileResultsUrl(jobId, filters);
 
         Request request = new Request.Builder()
@@ -494,7 +494,7 @@ public class EmailVerifyClient implements AutoCloseable {
             return handleErrorResponse(statusCode, responseString, response, "GET",
                 "/v1/verify/file/" + jobId + "/results", null, byte[].class, null, 1, true);
         } catch (IOException e) {
-            throw new EmailVerifyException("Network error: " + e.getMessage(), "NETWORK_ERROR", 0);
+            throw new BillionVerifyException("Network error: " + e.getMessage(), "NETWORK_ERROR", 0);
         }
     }
 
@@ -503,7 +503,7 @@ public class EmailVerifyClient implements AutoCloseable {
     /**
      * Get current credit balance.
      */
-    public CreditsResponse getCredits() throws EmailVerifyException {
+    public CreditsResponse getCredits() throws BillionVerifyException {
         return request("GET", "/v1/credits", null, CreditsResponse.class);
     }
 
@@ -516,7 +516,7 @@ public class EmailVerifyClient implements AutoCloseable {
      * @param url    HTTPS URL to receive webhook notifications
      * @param events Events to subscribe to (use WebhookEvent constants)
      */
-    public Webhook createWebhook(String url, List<String> events) throws EmailVerifyException {
+    public Webhook createWebhook(String url, List<String> events) throws BillionVerifyException {
         Map<String, Object> payload = new HashMap<>();
         payload.put("url", url);
         payload.put("events", events);
@@ -527,14 +527,14 @@ public class EmailVerifyClient implements AutoCloseable {
     /**
      * List all webhooks.
      */
-    public List<Webhook> listWebhooks() throws EmailVerifyException {
+    public List<Webhook> listWebhooks() throws BillionVerifyException {
         return request("GET", "/v1/webhooks", null, new TypeReference<>() {});
     }
 
     /**
      * Delete a webhook.
      */
-    public void deleteWebhook(String webhookId) throws EmailVerifyException {
+    public void deleteWebhook(String webhookId) throws BillionVerifyException {
         request("DELETE", "/v1/webhooks/" + webhookId, null, Void.class);
     }
 
@@ -599,8 +599,8 @@ public class EmailVerifyClient implements AutoCloseable {
             return this;
         }
 
-        public EmailVerifyClient build() {
-            return new EmailVerifyClient(this);
+        public BillionVerifyClient build() {
+            return new BillionVerifyClient(this);
         }
     }
 }
