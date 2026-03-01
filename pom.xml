@@ -6,7 +6,7 @@
 
     <groupId>io.github.billionverifier</groupId>
     <artifactId>billionverify-java</artifactId>
-    <version>1.0.3</version>
+    <version>1.0.0</version>
     <packaging>jar</packaging>
 
     <name>BillionVerify Java SDK</name>
