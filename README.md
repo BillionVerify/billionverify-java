@@ -23,7 +23,7 @@ Official BillionVerify Java SDK for email verification.
 
 <dependency>
     <groupId>com.github.BillionVerify</groupId>
-    <artifactId>java-sdk</artifactId>
+    <artifactId>billionverify-java</artifactId>
     <version>v1.0.0</version>
 </dependency>
 ```
@@ -36,7 +36,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'com.github.BillionVerify:java-sdk:v1.0.0'
+    implementation 'com.github.BillionVerify:billionverify-java:v1.0.0'
 }
 ```
 
