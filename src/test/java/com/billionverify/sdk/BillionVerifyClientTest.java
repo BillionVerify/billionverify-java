@@ -2,595 +2,543 @@ package com.billionverify.sdk;
 
 import com.billionverify.sdk.exception.*;
 import com.billionverify.sdk.model.*;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class BillionVerifyClientTest {
-    private MockWebServer mockServer;
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    private MockWebServer server;
     private BillionVerifyClient client;
+    private final List<Long> sleeps = new ArrayList<>();
 
     @BeforeEach
     void setUp() throws IOException {
-        mockServer = new MockWebServer();
-        mockServer.start();
-
-        client = BillionVerifyClient.builder("test-api-key")
-            .baseUrl(mockServer.url("/").toString())
-            .timeout(Duration.ofSeconds(10))
-            .retries(1)
-            .build();
+        server = new MockWebServer();
+        server.start();
+        client = clientWithRetries(3);
     }
 
     @AfterEach
     void tearDown() throws IOException {
         client.close();
-        mockServer.shutdown();
+        server.shutdown();
     }
+
+    private BillionVerifyClient clientWithRetries(int retries) {
+        return BillionVerifyClient.builder("test-key")
+            .baseUrl(server.url("/").toString())
+            .timeout(Duration.ofSeconds(10))
+            .retries(retries)
+            .sleeper(sleeps::add)
+            .build();
+    }
+
+    private static MockResponse ok(String dataJson) {
+        return new MockResponse().setHeader("Content-Type", "application/json")
+            .setBody("{\"success\":true,\"code\":\"0\",\"message\":\"Success\",\"data\":" + dataJson + "}");
+    }
+
+    private static MockResponse fail(int status, String code, String message) {
+        return new MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json")
+            .setBody("{\"success\":false,\"code\":\"" + status + "\",\"message\":\"" + message
+                + "\",\"error\":{\"code\":\"" + code + "\",\"message\":\"" + message + "\"}}");
+    }
+
+    private JsonNode bodyOf(RecordedRequest request) throws IOException {
+        return MAPPER.readTree(request.getBody().readUtf8());
+    }
+
+    // ---------------------------------------------------------------- builder
 
     @Test
     void builderRequiresApiKey() {
-        assertThrows(IllegalArgumentException.class, () ->
-            BillionVerifyClient.builder("").build()
-        );
-        assertThrows(IllegalArgumentException.class, () ->
-            BillionVerifyClient.builder(null).build()
-        );
+        assertThrows(IllegalArgumentException.class, () -> BillionVerifyClient.builder("").build());
+        assertThrows(IllegalArgumentException.class, () -> BillionVerifyClient.builder(" ").build());
+        assertThrows(IllegalArgumentException.class, () -> BillionVerifyClient.builder(null).build());
     }
 
     @Test
-    void builderWithDefaultOptions() {
-        var client = BillionVerifyClient.builder("test-key").build();
-        assertNotNull(client);
-        client.close();
+    void baseUrlWithTrailingV1IsAccepted() throws Exception {
+        server.enqueue(ok("{\"credits_balance\":5}"));
+        String base = server.url("/v1/").toString();
+        try (var c = BillionVerifyClient.builder("k").baseUrl(base).build()) {
+            assertEquals(5, c.getCredits().creditsBalance());
+        }
+        assertEquals("/v1/credits", server.takeRequest().getPath());
     }
 
-    @Test
-    void builderWithCustomOptions() {
-        var client = BillionVerifyClient.builder("test-key")
-            .baseUrl("https://custom.api.com")
-            .timeout(Duration.ofSeconds(60))
-            .retries(5)
-            .build();
-        assertNotNull(client);
-        client.close();
-    }
+    // ----------------------------------------------------------- verification
 
     @Test
-    void healthCheck() throws Exception {
-        String responseBody = """
-            {
-                "status": "ok",
-                "time": 1705319400
-            }
-            """;
+    void verifySendsHeadersAndOnlyTheEmail() throws Exception {
+        server.enqueue(ok("""
+            {"email":"user@example.com","status":"valid","score":0.95,"is_deliverable":true,
+             "check_smtp":true,"verification_mode":"smtp","retryable":false,"risk_reasons":["x"],
+             "domain_reputation":{"is_listed":false,"checked":true,"advisory":["a"]},"unknown_new_field":1}
+            """));
 
-        mockServer.enqueue(new MockResponse()
-            .setBody(responseBody)
-            .setHeader("Content-Type", "application/json"));
+        VerificationResult result = client.verify("user@example.com");
 
-        HealthResponse result = client.healthCheck();
-
-        assertEquals("ok", result.status());
-        assertEquals(1705319400, result.time());
-
-        RecordedRequest request = mockServer.takeRequest();
-        assertEquals("GET", request.getMethod());
-        assertEquals("/health", request.getPath());
-        // Health check should not require auth
+        RecordedRequest request = server.takeRequest();
+        assertEquals("POST", request.getMethod());
+        assertEquals("/v1/verify/single", request.getPath());
+        assertEquals("test-key", request.getHeader("BV-API-KEY"));
         assertNull(request.getHeader("EV-API-KEY"));
-    }
+        assertTrue(request.getHeader("User-Agent").startsWith("billionverify-java/"));
+        assertTrue(request.getHeader("Content-Type").startsWith("application/json"));
+        JsonNode body = MAPPER.readTree(request.getBody().readUtf8());
+        assertEquals("user@example.com", body.get("email").asText());
+        assertEquals(1, body.size());
 
-    @Test
-    void verifySuccess() throws Exception {
-        String responseBody = """
-            {
-                "email": "test@example.com",
-                "status": "valid",
-                "score": 0.95,
-                "is_deliverable": true,
-                "is_disposable": false,
-                "is_catchall": false,
-                "is_role": false,
-                "is_free": false,
-                "domain": "example.com",
-                "domain_age": 10,
-                "mx_records": ["mail.example.com"],
-                "smtp_check": true,
-                "reason": "accepted",
-                "response_time": 250,
-                "credits_used": 1
-            }
-            """;
-
-        mockServer.enqueue(new MockResponse()
-            .setBody(responseBody)
-            .setHeader("Content-Type", "application/json"));
-
-        VerifyResponse result = client.verify("test@example.com");
-
-        assertEquals("test@example.com", result.email());
         assertEquals(Status.VALID, result.status());
         assertEquals(0.95, result.score());
         assertTrue(result.isDeliverable());
-        assertFalse(result.isDisposable());
-        assertEquals("example.com", result.domain());
-        assertEquals(10, result.domainAge());
-        assertEquals(List.of("mail.example.com"), result.mxRecords());
+        assertTrue(result.checkSmtp());
+        assertEquals("smtp", result.verificationMode());
+        assertEquals(List.of("x"), result.riskReasons());
+        assertFalse(result.domainReputation().isListed());
+        assertEquals(List.of("a"), result.domainReputation().advisory());
+    }
 
-        RecordedRequest request = mockServer.takeRequest();
+    @Test
+    void verifySendsEveryOptionGiven() throws Exception {
+        server.enqueue(ok("{\"email\":\"a@b.co\",\"status\":\"unknown\"}"));
+        client.verify("a@b.co", VerifyOptions.builder().checkSmtp(false).forceRefresh(true).includeDomainReputation(true).build());
+        JsonNode body = bodyOf(server.takeRequest());
+        assertFalse(body.get("check_smtp").asBoolean());
+        assertTrue(body.get("force_refresh").asBoolean());
+        assertTrue(body.get("include_domain_reputation").asBoolean());
+    }
+
+    @Test
+    void verifyBatchParsesBucketsAndRetryLists() throws Exception {
+        server.enqueue(ok("""
+            {"results":[{"email":"a@b.co","status":"valid"},{"email":"c@d.co","status":"invalid"}],
+             "total_emails":2,"valid_emails":1,"invalid_emails":1,"credits_used":2,"process_time":1500,
+             "retryable_emails":["c@d.co"],"deliverability_buckets":{"strict_deliverable":1,"not_deliverable":1}}
+            """));
+        BatchVerifyResponse batch = client.verifyBatch(List.of("a@b.co", "c@d.co"));
+        assertEquals("/v1/verify/bulk", server.takeRequest().getPath());
+        assertEquals(2, batch.totalEmails());
+        assertEquals(Status.INVALID, batch.results().get(1).status());
+        assertEquals(List.of("c@d.co"), batch.retryableEmails());
+        assertEquals(1, batch.deliverabilityBuckets().strictDeliverable());
+    }
+
+    @Test
+    void verifyBatchRefusesMoreThanFiftyWithoutARequest() {
+        List<String> emails = new ArrayList<>();
+        for (int i = 0; i < 51; i++) {
+            emails.add("u" + i + "@x.co");
+        }
+        ValidationException e = assertThrows(ValidationException.class, () -> client.verifyBatch(emails));
+        assertTrue(e.getMessage().contains("50"));
+        assertEquals(0, server.getRequestCount());
+    }
+
+    @Test
+    void checkDisposablePostAndQuery() throws Exception {
+        server.enqueue(ok("{\"email\":\"x@mailinator.com\",\"domain\":\"mailinator.com\",\"is_disposable\":true}"));
+        server.enqueue(ok("{\"email\":\"x+t@mailinator.com\",\"is_disposable\":true}"));
+        assertTrue(client.checkDisposable("x@mailinator.com").isDisposable());
+        RecordedRequest post = server.takeRequest();
+        assertEquals("POST", post.getMethod());
+        assertEquals("/v1/verify/disposable", post.getPath());
+        assertTrue(client.checkDisposableViaQuery("x+t@mailinator.com").isDisposable());
+        RecordedRequest get = server.takeRequest();
+        assertEquals("GET", get.getMethod());
+        assertEquals("/v1/verify/disposable?email=x%2Bt%40mailinator.com", get.getPath());
+    }
+
+    // ----------------------------------------------------------------- files
+
+    @Test
+    void uploadFileSendsMultipartFields(@TempDir Path dir) throws Exception {
+        File file = dir.resolve("emails.csv").toFile();
+        Files.writeString(file.toPath(), "email\na@b.co\n");
+        server.enqueue(ok("{\"task_id\":\"job-1\",\"status\":\"pending\",\"file_size\":13,\"unique_emails\":1,\"email_column_candidates\":[\"email\"]}"));
+
+        FileUploadResponse response = client.uploadFile(file,
+            FileUploadOptions.builder().checkSmtp(false).emailColumn("email").preserveOriginal(true).build());
+
+        RecordedRequest request = server.takeRequest();
+        assertEquals("/v1/verify/file", request.getPath());
+        assertEquals("test-key", request.getHeader("BV-API-KEY"));
+        assertTrue(request.getHeader("Content-Type").startsWith("multipart/form-data"));
+        String body = request.getBody().readUtf8();
+        assertTrue(body.contains("name=\"file\"; filename=\"emails.csv\""));
+        assertTrue(body.contains("Content-Type: text/csv"));
+        assertTrue(body.contains("email\na@b.co\n"));
+        assertTrue(body.contains("name=\"check_smtp\"\r\nContent-Length: 5\r\n\r\nfalse"));
+        assertTrue(body.contains("name=\"email_column\""));
+        assertTrue(body.contains("name=\"preserve_original\""));
+        assertEquals("job-1", response.taskId());
+        assertEquals(List.of("email"), response.emailColumnCandidates());
+    }
+
+    @Test
+    void uploadFileFromStreamAndMissingFile() throws Exception {
+        server.enqueue(ok("{\"task_id\":\"j\"}"));
+        assertEquals("j", client.uploadFile(new ByteArrayInputStream("a@b.co\n".getBytes(StandardCharsets.UTF_8)), "list.txt", null).taskId());
+        assertTrue(server.takeRequest().getBody().readUtf8().contains("filename=\"list.txt\""));
+        assertThrows(ValidationException.class, () -> client.uploadFile(new File("/nonexistent/x.csv")));
+    }
+
+    @Test
+    void fileJobStatusAndLongPolling() throws Exception {
+        server.enqueue(ok("{\"task_id\":\"job-1\",\"status\":\"running\",\"progress\":40,\"credits_used\":7,\"deliverability_buckets\":{\"unknown\":2},\"runtime_hints\":{\"inflight_batches\":4}}"));
+        server.enqueue(ok("{\"task_id\":\"job-1\",\"status\":\"completed\"}"));
+
+        FileJobResponse running = client.getFileJobStatus("job-1");
+        assertEquals("/v1/verify/file/job-1", server.takeRequest().getPath());
+        assertEquals(40, running.progress());
+        assertEquals(2, running.deliverabilityBuckets().unknown());
+        assertEquals(4, running.runtimeHints().inflightBatches());
+        assertFalse(running.isSettled());
+
+        assertTrue(client.getFileJobStatus("job-1", 60).isSettled());
+        assertEquals("/v1/verify/file/job-1?timeout=60", server.takeRequest().getPath());
+
+        assertThrows(ValidationException.class, () -> client.getFileJobStatus("job-1", 301));
+        assertThrows(ValidationException.class, () -> client.getFileJobStatus("job-1", -1));
+    }
+
+    @Test
+    void pathIdsAreEscaped() throws Exception {
+        server.enqueue(ok("{\"status\":\"running\"}"));
+        client.getFileJobStatus("a/b c");
+        assertEquals("/v1/verify/file/a%2Fb%20c", server.takeRequest().getPath());
+    }
+
+    @Test
+    void waitForFileJobCompletionPollsUntilSettled() throws Exception {
+        server.enqueue(ok("{\"status\":\"running\"}"));
+        server.enqueue(ok("{\"status\":\"merging\"}"));
+        server.enqueue(ok("{\"status\":\"completed_with_warning\"}"));
+        FileJobResponse done = client.waitForFileJobCompletion("job-1");
+        assertEquals("completed_with_warning", done.status());
+        assertEquals(3, server.getRequestCount());
+        assertEquals(List.of(1000L, 1000L), sleeps);
+    }
+
+    @Test
+    void waitForFileJobCompletionTimesOut() {
+        long[] now = {0};
+        BillionVerifyClient c = BillionVerifyClient.builder("k").baseUrl(server.url("/").toString())
+            .sleeper(ms -> now[0] += ms * 1_000_000L).clockNanos(() -> now[0]).build();
+        for (int i = 0; i < 20; i++) {
+            server.enqueue(ok("{\"status\":\"running\"}"));
+        }
+        assertThrows(TimeoutException.class, () -> c.waitForFileJobCompletion("job-1", Duration.ofSeconds(5)));
+        c.close();
+    }
+
+    @Test
+    void downloadFileResultsWithFilters() throws Exception {
+        server.enqueue(new MockResponse().setBody("email,status\na@b.co,valid\n"));
+        byte[] csv = client.downloadFileResults("job-1",
+            ResultFilters.builder().valid(true).risky(true).invalid(false).build());
+        RecordedRequest request = server.takeRequest();
+        assertEquals("/v1/verify/file/job-1/results?valid=true&risky=true", request.getPath());
+        assertEquals("test-key", request.getHeader("BV-API-KEY"));
+        assertEquals("email,status\na@b.co,valid\n", new String(csv, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void downloadDoesNotSendTheApiKeyToAnotherHost() throws Exception {
+        try (MockWebServer storage = new MockWebServer()) {
+            storage.start();
+            storage.enqueue(new MockResponse().setBody("csv-data"));
+            server.enqueue(new MockResponse().setResponseCode(307)
+                .setHeader("Location", storage.url("/r/job-1.csv?sig=abc").toString().replace("localhost", "127.0.0.1")));
+
+            byte[] csv = client.downloadFileResults("job-1");
+
+            assertEquals("csv-data", new String(csv, StandardCharsets.UTF_8));
+            RecordedRequest second = storage.takeRequest();
+            assertEquals("/r/job-1.csv?sig=abc", second.getPath());
+            assertNull(second.getHeader("BV-API-KEY"));
+        }
+    }
+
+    @Test
+    void downloadKeepsTheApiKeyOnASameHostRedirect() throws Exception {
+        server.enqueue(new MockResponse().setResponseCode(307).setHeader("Location", "/v1/files/x"));
+        server.enqueue(new MockResponse().setBody("ok"));
+        assertEquals("ok", new String(client.downloadFileResults("job-1"), StandardCharsets.UTF_8));
+        server.takeRequest();
+        RecordedRequest second = server.takeRequest();
+        assertEquals("/v1/files/x", second.getPath());
+        assertEquals("test-key", second.getHeader("BV-API-KEY"));
+    }
+
+    @Test
+    void downloadGivesUpAfterTooManyRedirects() {
+        for (int i = 0; i < 10; i++) {
+            server.enqueue(new MockResponse().setResponseCode(307).setHeader("Location", "/v1/verify/file/job-1/results"));
+        }
+        BillionVerifyException e = assertThrows(BillionVerifyException.class, () -> client.downloadFileResults("job-1"));
+        assertEquals("TOO_MANY_REDIRECTS", e.getErrorCode());
+    }
+
+    @Test
+    void getFileResultsUrlCarriesTheFilters() throws Exception {
+        String url = client.getFileResultsUrl("job-1", ResultFilters.builder().role(true).build());
+        assertTrue(url.endsWith("/v1/verify/file/job-1/results?role=true"));
+    }
+
+    @Test
+    void resumeJob() throws Exception {
+        server.enqueue(ok("{\"task_id\":\"job-1\",\"status\":\"processing\"}"));
+        assertEquals("processing", client.resumeJob("job-1").status());
+        RecordedRequest request = server.takeRequest();
         assertEquals("POST", request.getMethod());
-        assertEquals("/v1/verify/single", request.getPath());
-        assertEquals("test-api-key", request.getHeader("EV-API-KEY"));
+        assertEquals("/v1/jobs/job-1/resume", request.getPath());
+    }
+
+    // ---------------------------------------------------------------- account
+
+    @Test
+    void credits() throws Exception {
+        server.enqueue(ok("{\"account_id\":\"abc\",\"credits_balance\":9500,\"credits_consumed\":500,\"credits_added\":10000}"));
+        CreditsResponse credits = client.getCredits();
+        assertEquals(9500, credits.creditsBalance());
+        assertEquals("abc", credits.accountId());
     }
 
     @Test
-    void verifyWithOptions() throws Exception {
-        String responseBody = """
-            {
-                "email": "test@example.com",
-                "status": "valid",
-                "score": 0.95,
-                "is_deliverable": true,
-                "is_disposable": false,
-                "is_catchall": false,
-                "is_role": false,
-                "is_free": false,
-                "credits_used": 1
-            }
-            """;
+    void webhooks() throws Exception {
+        server.enqueue(ok("{\"id\":\"w1\",\"url\":\"https://x.test/h\",\"events\":[\"file.completed\"],\"secret\":\"s3cret\",\"is_active\":true}"));
+        server.enqueue(ok("{\"webhooks\":[{\"id\":\"w1\",\"url\":\"https://x.test/h\",\"last_delivery_status\":\"success\",\"last_error\":null}],\"total\":1}"));
+        server.enqueue(ok("{\"message\":\"Webhook deleted successfully\",\"webhook_id\":\"w1\"}"));
 
-        mockServer.enqueue(new MockResponse()
-            .setBody(responseBody)
-            .setHeader("Content-Type", "application/json"));
+        Webhook created = client.createWebhook("https://x.test/h", List.of(WebhookEvent.FILE_COMPLETED));
+        JsonNode body = bodyOf(server.takeRequest());
+        assertEquals("https://x.test/h", body.get("url").asText());
+        assertEquals("file.completed", body.get("events").get(0).asText());
+        assertEquals("s3cret", created.secret());
 
-        client.verify("test@example.com", false);
+        List<Webhook> list = client.listWebhooks();
+        assertEquals(1, list.size());
+        assertEquals("success", list.get(0).lastDeliveryStatus());
+        assertNull(list.get(0).lastError());
 
-        RecordedRequest request = mockServer.takeRequest();
-        String body = request.getBody().readUtf8();
-        assertTrue(body.contains("\"check_smtp\":false"));
+        client.deleteWebhook("w1");
+        server.takeRequest();
+        RecordedRequest delete = server.takeRequest();
+        assertEquals("DELETE", delete.getMethod());
+        assertEquals("/v1/webhooks/w1", delete.getPath());
+    }
+
+    // ----------------------------------------------------------- domain search
+
+    @Test
+    void createDomainSearch() throws Exception {
+        server.enqueue(ok("{\"search_id\":\"s1\",\"status\":\"queued\",\"credits_reserved\":50}").setResponseCode(202));
+        DomainSearch.Created created = client.createDomainSearch("example.com", 10,
+            DomainSearchOptions.builder().includeRoleBased(false).maxPages(50).build());
+        JsonNode body = bodyOf(server.takeRequest());
+        assertEquals("example.com", body.get("domain").asText());
+        assertEquals(10, body.get("max_emails").asInt());
+        assertFalse(body.get("include_role_based").asBoolean());
+        assertEquals(50, body.get("max_pages").asInt());
+        assertEquals("s1", created.searchId());
+        assertEquals(50, created.creditsReserved());
+
+        assertThrows(ValidationException.class, () -> client.createDomainSearch("example.com", 0));
+        assertThrows(ValidationException.class, () -> client.createDomainSearch("example.com", 201));
     }
 
     @Test
-    void verifyAuthenticationError() {
-        String responseBody = """
-            {
-                "error": {
-                    "code": "INVALID_API_KEY",
-                    "message": "Invalid API key"
-                }
-            }
-            """;
-
-        mockServer.enqueue(new MockResponse()
-            .setResponseCode(401)
-            .setBody(responseBody)
-            .setHeader("Content-Type", "application/json"));
-
-        assertThrows(AuthenticationException.class, () ->
-            client.verify("test@example.com")
-        );
+    void waitForDomainSearch() throws Exception {
+        server.enqueue(ok("{\"search_id\":\"s1\",\"status\":\"queued\"}"));
+        server.enqueue(ok("{\"search_id\":\"s1\",\"status\":\"completed\",\"credits_charged\":5,\"result\":{\"emails\":[{\"email\":\"a@example.com\"}]}}"));
+        DomainSearch.Status done = client.waitForDomainSearch("s1");
+        assertEquals("/v1/domain/search/s1", server.takeRequest().getPath());
+        assertEquals("a@example.com", done.result().get("emails").get(0).get("email").asText());
+        assertEquals(5, done.creditsCharged());
+        assertEquals(List.of(5000L), sleeps);
     }
 
     @Test
-    void verifyValidationError() {
-        String responseBody = """
-            {
-                "error": {
-                    "code": "INVALID_EMAIL",
-                    "message": "Invalid email format"
-                }
-            }
-            """;
+    void domainSearchBatchLifecycle(@TempDir Path dir) throws Exception {
+        File file = dir.resolve("domains.csv").toFile();
+        Files.writeString(file.toPath(), "domain\nexample.com\n");
+        server.enqueue(ok("{\"batch_id\":\"b1\",\"status\":\"queued\",\"total_rows\":1}").setResponseCode(202));
+        DomainSearch.BatchCreated created = client.createDomainSearchBatch(file,
+            DomainSearchOptions.builder().maxEmails(5).includeRoleBased(false).maxPages(20)
+                .columnMap(Map.of("domain", "Company Website")).build());
+        String body = server.takeRequest().getBody().readUtf8();
+        assertEquals("b1", created.batchId());
+        assertTrue(body.contains("name=\"max_emails\""));
+        assertTrue(body.contains("name=\"column_map\""));
+        assertTrue(body.contains("{\"domain\":\"Company Website\"}"));
+        assertTrue(body.contains("domain\nexample.com\n"));
 
-        mockServer.enqueue(new MockResponse()
-            .setResponseCode(400)
-            .setBody(responseBody)
-            .setHeader("Content-Type", "application/json"));
+        server.enqueue(ok("{\"items\":[{\"batch_id\":\"b1\"}],\"has_more\":true,\"next_cursor\":\"c2\"}"));
+        DomainSearch.BatchPage page = client.listDomainSearchBatches(5, "completed", "c1");
+        assertEquals("/v1/domain/search/batch?limit=5&status=completed&cursor=c1", server.takeRequest().getPath());
+        assertTrue(page.hasMore());
+        assertEquals("c2", page.nextCursor());
 
-        assertThrows(ValidationException.class, () ->
-            client.verify("invalid")
-        );
+        server.enqueue(ok("{\"batch_id\":\"b1\",\"status\":\"running\",\"progress\":{\"total_rows\":4,\"processed\":3},\"credits_charged\":15}"));
+        DomainSearch.BatchStatus status = client.getDomainSearchBatch("b1");
+        assertEquals(3, status.progress().processed());
+        assertEquals(15, status.creditsCharged());
+
+        server.enqueue(new MockResponse().setBody("row_no,domain\n1,example.com\n"));
+        assertEquals("row_no,domain\n1,example.com\n",
+            new String(client.downloadDomainSearchBatchResults("b1"), StandardCharsets.UTF_8));
     }
 
     @Test
-    void verifyInsufficientCredits() {
-        String responseBody = """
-            {
-                "error": {
-                    "code": "INSUFFICIENT_CREDITS",
-                    "message": "Not enough credits"
-                }
-            }
-            """;
+    void batchResultsNotReadyIsA409() {
+        server.enqueue(fail(409, "NOT_READY", "Results are not ready yet"));
+        BillionVerifyException e = assertThrows(BillionVerifyException.class, () -> client.downloadDomainSearchBatchResults("b1"));
+        assertEquals(409, e.getStatusCode());
+        assertEquals("NOT_READY", e.getErrorCode());
+    }
 
-        mockServer.enqueue(new MockResponse()
-            .setResponseCode(402)
-            .setBody(responseBody)
-            .setHeader("Content-Type", "application/json"));
+    // ------------------------------------------------------------------ health
 
-        assertThrows(InsufficientCreditsException.class, () ->
-            client.verify("test@example.com")
-        );
+    @Test
+    void healthCheckHasNoEnvelopeAndNoKey() throws Exception {
+        server.enqueue(new MockResponse().setHeader("Content-Type", "application/json").setBody("{\"status\":\"ok\",\"time\":1705319400}"));
+        HealthResponse health = client.healthCheck();
+        RecordedRequest request = server.takeRequest();
+        assertEquals("/health", request.getPath());
+        assertNull(request.getHeader("BV-API-KEY"));
+        assertEquals("ok", health.status());
+        assertEquals(1705319400L, health.time());
+    }
+
+    // ------------------------------------------------------------------ errors
+
+    @Test
+    void errorStatusesMapToExceptions() {
+        Object[][] cases = {
+            {400, ValidationException.class, "INVALID_REQUEST"},
+            {401, AuthenticationException.class, "INVALID_API_KEY"},
+            {402, InsufficientCreditsException.class, "INSUFFICIENT_CREDITS"},
+            {404, NotFoundException.class, "NOT_FOUND"},
+        };
+        for (Object[] c : cases) {
+            server.enqueue(fail((Integer) c[0], "SERVER_CODE", "boom " + c[0]));
+            BillionVerifyException e = (BillionVerifyException) assertThrows((Class<? extends Throwable>) c[1], () -> client.getCredits());
+            assertEquals(c[0], e.getStatusCode());
+            assertEquals("boom " + c[0], e.getMessage());
+            assertEquals(c[2], e.getErrorCode());
+        }
     }
 
     @Test
-    void verifyNotFound() {
-        String responseBody = """
-            {
-                "error": {
-                    "code": "NOT_FOUND",
-                    "message": "Resource not found"
-                }
-            }
-            """;
-
-        mockServer.enqueue(new MockResponse()
-            .setResponseCode(404)
-            .setBody(responseBody)
-            .setHeader("Content-Type", "application/json"));
-
-        assertThrows(NotFoundException.class, () ->
-            client.verify("test@example.com")
-        );
+    void otherStatusesKeepTheServerCode() {
+        server.enqueue(fail(418, "TEAPOT", "short and stout"));
+        BillionVerifyException e = assertThrows(BillionVerifyException.class, () -> client.getCredits());
+        assertEquals(418, e.getStatusCode());
+        assertEquals("TEAPOT", e.getErrorCode());
+        assertEquals("short and stout", e.getMessage());
     }
 
     @Test
-    void verifyBatchSuccess() throws Exception {
-        String responseBody = """
-            {
-                "results": [
-                    {
-                        "email": "user1@example.com",
-                        "status": "valid",
-                        "score": 0.95,
-                        "is_deliverable": true,
-                        "is_disposable": false,
-                        "is_catchall": false,
-                        "is_role": false,
-                        "is_free": false,
-                        "credits_used": 1
-                    },
-                    {
-                        "email": "user2@example.com",
-                        "status": "invalid",
-                        "score": 0.0,
-                        "is_deliverable": false,
-                        "is_disposable": false,
-                        "is_catchall": false,
-                        "is_role": false,
-                        "is_free": false,
-                        "credits_used": 0
-                    }
-                ],
-                "total_emails": 2,
-                "valid_emails": 1,
-                "invalid_emails": 1,
-                "credits_used": 1,
-                "process_time": 1500
-            }
-            """;
-
-        mockServer.enqueue(new MockResponse()
-            .setBody(responseBody)
-            .setHeader("Content-Type", "application/json"));
-
-        BatchVerifyResponse result = client.verifyBatch(List.of(
-            "user1@example.com",
-            "user2@example.com"
-        ));
-
-        assertEquals(2, result.totalEmails());
-        assertEquals(1, result.validEmails());
-        assertEquals(1, result.invalidEmails());
-        assertEquals(2, result.results().size());
-        assertEquals("user1@example.com", result.results().get(0).email());
-        assertEquals(Status.VALID, result.results().get(0).status());
-
-        RecordedRequest request = mockServer.takeRequest();
-        assertEquals("POST", request.getMethod());
-        assertEquals("/v1/verify/bulk", request.getPath());
-        String body = request.getBody().readUtf8();
-        assertTrue(body.contains("\"check_smtp\":true"));
+    void errorWithoutAJsonBody() {
+        server.enqueue(new MockResponse().setResponseCode(418).setBody("teapot"));
+        BillionVerifyException e = assertThrows(BillionVerifyException.class, () -> client.getCredits());
+        assertEquals(418, e.getStatusCode());
+        assertEquals("UNKNOWN_ERROR", e.getErrorCode());
     }
 
     @Test
-    void verifyBatchTooManyEmails() {
-        List<String> emails = java.util.Collections.nCopies(51, "test@example.com");
-
-        assertThrows(ValidationException.class, () ->
-            client.verifyBatch(emails)
-        );
+    void retriesA429UsingRetryAfter() throws Exception {
+        server.enqueue(fail(429, "RATE_LIMIT_EXCEEDED", "slow down").setHeader("Retry-After", "7"));
+        server.enqueue(ok("{\"credits_balance\":1}"));
+        assertEquals(1, client.getCredits().creditsBalance());
+        assertEquals(List.of(7000L), sleeps);
     }
 
     @Test
-    void getFileJobStatus() throws Exception {
-        String responseBody = """
-            {
-                "job_id": "job_123",
-                "status": "processing",
-                "file_name": "emails.csv",
-                "total_emails": 100,
-                "processed_emails": 50,
-                "progress_percent": 50,
-                "valid_emails": 40,
-                "invalid_emails": 5,
-                "unknown_emails": 5,
-                "role_emails": 0,
-                "catchall_emails": 0,
-                "disposable_emails": 0,
-                "credits_used": 50,
-                "created_at": "2025-01-15T10:30:00Z"
-            }
-            """;
-
-        mockServer.enqueue(new MockResponse()
-            .setBody(responseBody)
-            .setHeader("Content-Type", "application/json"));
-
-        FileJobResponse result = client.getFileJobStatus("job_123");
-
-        assertEquals("job_123", result.jobId());
-        assertEquals(50, result.progressPercent());
-        assertEquals("emails.csv", result.fileName());
-
-        RecordedRequest request = mockServer.takeRequest();
-        assertEquals("/v1/verify/file/job_123", request.getPath());
+    void retriesServerErrorsWithExponentialBackoff() throws Exception {
+        server.enqueue(fail(503, "X", "down"));
+        server.enqueue(fail(502, "X", "down"));
+        server.enqueue(ok("{\"credits_balance\":2}"));
+        assertEquals(2, client.getCredits().creditsBalance());
+        assertEquals(List.of(2000L, 4000L), sleeps);
     }
 
     @Test
-    void getFileJobStatusWithTimeout() throws Exception {
-        String responseBody = """
-            {
-                "job_id": "job_123",
-                "status": "completed",
-                "file_name": "emails.csv",
-                "total_emails": 100,
-                "processed_emails": 100,
-                "progress_percent": 100,
-                "valid_emails": 90,
-                "invalid_emails": 10,
-                "unknown_emails": 0,
-                "role_emails": 0,
-                "catchall_emails": 0,
-                "disposable_emails": 0,
-                "credits_used": 100,
-                "created_at": "2025-01-15T10:30:00Z",
-                "completed_at": "2025-01-15T10:35:00Z"
-            }
-            """;
-
-        mockServer.enqueue(new MockResponse()
-            .setBody(responseBody)
-            .setHeader("Content-Type", "application/json"));
-
-        FileJobResponse result = client.getFileJobStatus("job_123", 60);
-
-        assertEquals("completed", result.status());
-
-        RecordedRequest request = mockServer.takeRequest();
-        assertTrue(request.getPath().contains("timeout=60"));
+    void givesUpAfterTheConfiguredAttempts() {
+        for (int i = 0; i < 3; i++) {
+            server.enqueue(fail(429, "RATE_LIMIT_EXCEEDED", "slow").setHeader("Retry-After", "3"));
+        }
+        RateLimitException e = assertThrows(RateLimitException.class, () -> client.getCredits());
+        assertEquals(3, e.getRetryAfter());
+        assertEquals(429, e.getStatusCode());
+        assertEquals(3, server.getRequestCount());
+        assertEquals(List.of(3000L, 3000L), sleeps);
     }
 
     @Test
-    void getFileJobStatusTimeoutValidation() {
-        assertThrows(ValidationException.class, () ->
-            client.getFileJobStatus("job_123", 301)
-        );
+    void serverErrorAfterRetriesIsTheBaseException() throws Exception {
+        try (var c = clientWithRetries(2)) {
+            server.enqueue(fail(500, "INTERNAL", "oops"));
+            server.enqueue(fail(500, "INTERNAL", "oops"));
+            BillionVerifyException e = assertThrows(BillionVerifyException.class, c::getCredits);
+            assertEquals(500, e.getStatusCode());
+            assertEquals("INTERNAL", e.getErrorCode());
+        }
     }
 
     @Test
-    void getCredits() throws Exception {
-        String responseBody = """
-            {
-                "account_id": "abc123",
-                "api_key_id": "key_xyz",
-                "api_key_name": "Default API Key",
-                "credits_balance": 9500,
-                "credits_consumed": 500,
-                "credits_added": 10000,
-                "last_updated": "2025-01-15T10:30:00Z"
-            }
-            """;
-
-        mockServer.enqueue(new MockResponse()
-            .setBody(responseBody)
-            .setHeader("Content-Type", "application/json"));
-
-        CreditsResponse result = client.getCredits();
-
-        assertEquals("abc123", result.accountId());
-        assertEquals("key_xyz", result.apiKeyId());
-        assertEquals("Default API Key", result.apiKeyName());
-        assertEquals(9500, result.creditsBalance());
-        assertEquals(500, result.creditsConsumed());
-        assertEquals(10000, result.creditsAdded());
+    void clientErrorsAreNotRetried() {
+        server.enqueue(fail(401, "INVALID_API_KEY", "bad key"));
+        assertThrows(AuthenticationException.class, () -> client.getCredits());
+        assertEquals(1, server.getRequestCount());
     }
 
     @Test
-    void createWebhook() throws Exception {
-        String responseBody = """
-            {
-                "id": "webhook_123",
-                "url": "https://example.com/webhook",
-                "events": ["file.completed", "file.failed"],
-                "secret": "secret_abc123",
-                "is_active": true,
-                "created_at": "2025-01-15T10:30:00Z",
-                "updated_at": "2025-01-15T10:30:00Z"
-            }
-            """;
-
-        mockServer.enqueue(new MockResponse()
-            .setBody(responseBody)
-            .setHeader("Content-Type", "application/json"));
-
-        Webhook result = client.createWebhook(
-            "https://example.com/webhook",
-            List.of(WebhookEvent.FILE_COMPLETED, WebhookEvent.FILE_FAILED)
-        );
-
-        assertEquals("webhook_123", result.id());
-        assertEquals("https://example.com/webhook", result.url());
-        assertEquals("secret_abc123", result.secret());
-        assertTrue(result.isActive());
-        assertEquals(List.of("file.completed", "file.failed"), result.events());
-
-        // Verify request does not include secret
-        RecordedRequest request = mockServer.takeRequest();
-        String body = request.getBody().readUtf8();
-        assertFalse(body.contains("\"secret\""));
+    void networkAndTimeoutErrors() throws Exception {
+        server.shutdown();
+        BillionVerifyException e = assertThrows(BillionVerifyException.class, () -> client.getCredits());
+        assertEquals("NETWORK_ERROR", e.getErrorCode());
+        assertEquals(0, e.getStatusCode());
+        server = new MockWebServer();
+        server.start();
     }
 
     @Test
-    void listWebhooks() throws Exception {
-        String responseBody = """
-            [
-                {
-                    "id": "webhook_123",
-                    "url": "https://example.com/webhook",
-                    "events": ["file.completed"],
-                    "is_active": true,
-                    "created_at": "2025-01-15T10:30:00Z",
-                    "updated_at": "2025-01-15T10:30:00Z"
-                }
-            ]
-            """;
-
-        mockServer.enqueue(new MockResponse()
-            .setBody(responseBody)
-            .setHeader("Content-Type", "application/json"));
-
-        List<Webhook> result = client.listWebhooks();
-
-        assertEquals(1, result.size());
-        assertEquals("webhook_123", result.get(0).id());
-        assertTrue(result.get(0).isActive());
+    void aSlowServerIsATimeout() throws Exception {
+        try (var c = BillionVerifyClient.builder("k").baseUrl(server.url("/").toString()).timeout(Duration.ofMillis(200)).retries(1).build()) {
+            server.enqueue(ok("{}").setBodyDelay(2, java.util.concurrent.TimeUnit.SECONDS));
+            assertThrows(TimeoutException.class, c::getCredits);
+        }
     }
 
     @Test
-    void deleteWebhook() throws Exception {
-        mockServer.enqueue(new MockResponse().setResponseCode(204));
-
-        assertDoesNotThrow(() -> client.deleteWebhook("webhook_123"));
-
-        RecordedRequest request = mockServer.takeRequest();
-        assertEquals("DELETE", request.getMethod());
-        assertEquals("/v1/webhooks/webhook_123", request.getPath());
-    }
-
-    @Test
-    void verifyWebhookSignatureValid() {
-        String payload = "{\"event\":\"test\"}";
-        String secret = "test-secret";
-        // Pre-computed valid signature
-        String signature = "sha256=ad386d9a61a0540a089d2955a07280771439f9f8c41a4b94cd404a740061c3d9";
-
-        boolean result = BillionVerifyClient.verifyWebhookSignature(payload, signature, secret);
-
-        assertTrue(result);
-    }
-
-    @Test
-    void verifyWebhookSignatureInvalid() {
-        String payload = "{\"event\":\"test\"}";
-        String secret = "test-secret";
-        String signature = "sha256=invalid";
-
-        boolean result = BillionVerifyClient.verifyWebhookSignature(payload, signature, secret);
-
-        assertFalse(result);
-    }
-
-    @Test
-    void resultFiltersBuilder() {
-        ResultFilters filters = ResultFilters.builder()
-            .valid(true)
-            .invalid(true)
-            .risky(true)
-            .build();
-
-        assertTrue(filters.valid());
-        assertTrue(filters.invalid());
-        assertTrue(filters.risky());
-        assertNull(filters.catchall());
-        assertNull(filters.role());
-    }
-
-    @Test
-    void getFileResultsUrlWithFilters() throws Exception {
-        ResultFilters filters = ResultFilters.builder()
-            .valid(true)
-            .invalid(true)
-            .build();
-
-        String url = client.getFileResultsUrl("job_123", filters);
-
-        assertTrue(url.contains("/v1/verify/file/job_123/results"));
-        assertTrue(url.contains("valid=true"));
-        assertTrue(url.contains("invalid=true"));
-    }
-
-    @Test
-    void statusEnumFromValue() {
-        assertEquals(Status.VALID, Status.fromValue("valid"));
-        assertEquals(Status.INVALID, Status.fromValue("invalid"));
-        assertEquals(Status.UNKNOWN, Status.fromValue("unknown"));
-        assertEquals(Status.RISKY, Status.fromValue("risky"));
-        assertEquals(Status.DISPOSABLE, Status.fromValue("disposable"));
-        assertEquals(Status.CATCHALL, Status.fromValue("catchall"));
-        assertEquals(Status.ROLE, Status.fromValue("role"));
-        assertEquals(Status.UNKNOWN, Status.fromValue("unrecognized"));
-    }
-}
-
-class ExceptionTest {
-    @Test
-    void authenticationException() {
-        var error = new AuthenticationException();
-        assertEquals("INVALID_API_KEY", error.getErrorCode());
-        assertEquals(401, error.getStatusCode());
-    }
-
-    @Test
-    void rateLimitException() {
-        var error = new RateLimitException("Rate limited", 60);
-        assertEquals("RATE_LIMIT_EXCEEDED", error.getErrorCode());
-        assertEquals(60, error.getRetryAfter());
-    }
-
-    @Test
-    void validationException() {
-        var error = new ValidationException("Invalid input", "details here");
-        assertEquals("INVALID_REQUEST", error.getErrorCode());
-        assertEquals("details here", error.getDetails());
-    }
-
-    @Test
-    void insufficientCreditsException() {
-        var error = new InsufficientCreditsException();
-        assertEquals("INSUFFICIENT_CREDITS", error.getErrorCode());
-        assertEquals(402, error.getStatusCode());
-    }
-
-    @Test
-    void notFoundException() {
-        var error = new NotFoundException();
-        assertEquals("NOT_FOUND", error.getErrorCode());
-        assertEquals(404, error.getStatusCode());
-    }
-
-    @Test
-    void timeoutException() {
-        var error = new TimeoutException("Request timed out");
-        assertEquals("TIMEOUT", error.getErrorCode());
-        assertEquals("Request timed out", error.getMessage());
+    void anEmptyBodyIsNull() throws Exception {
+        server.enqueue(new MockResponse().setResponseCode(204));
+        client.deleteWebhook("w1");
+        server.enqueue(new MockResponse().setBody("<html>"));
+        assertEquals("INVALID_RESPONSE", assertThrows(BillionVerifyException.class, () -> client.getCredits()).getErrorCode());
     }
 }
