@@ -14,14 +14,14 @@ Java 17 or newer. The library is on Maven Central.
 <dependency>
     <groupId>com.billionverify</groupId>
     <artifactId>billionverify-java</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
 </dependency>
 ```
 
 ### Gradle
 
 ```groovy
-implementation 'com.billionverify:billionverify-java:1.0.0'
+implementation 'com.billionverify:billionverify-java:1.1.0'
 ```
 
 ## Quick start
@@ -192,7 +192,7 @@ The tests use a local mock server; they never call the real API.
 The library is published to Maven Central through the Central Portal under the verified namespace `com.billionverify`.
 
 1. Set the version in `pom.xml` and `src/main/java/com/billionverify/sdk/Version.java`, update `CHANGELOG.md`, run `mvn verify`, commit.
-2. Tag and push: `git tag v1.0.0 && git push origin main v1.0.0`. The `Release` workflow checks that the tag matches the version, runs the tests and runs `mvn deploy -P release`. It needs the repository secrets `MAVEN_USERNAME` and `MAVEN_PASSWORD` (a Central Portal user token), `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`. It does nothing if that version is already on Maven Central.
+2. Tag and push: `git tag v1.1.0 && git push origin main v1.1.0`. The `Release` workflow checks that the tag matches the version, runs the tests and runs `mvn deploy -P release`. It needs the repository secrets `MAVEN_USERNAME` and `MAVEN_PASSWORD` (a Central Portal user token), `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`. It does nothing if that version is already on Maven Central.
 3. To release by hand: put the user token in a `central` server entry of `~/.m2/settings.xml`, have the signing key in your GPG keyring, then `mvn deploy -P release`. The `release` profile signs the artifacts; `central-publishing-maven-plugin` uploads the bundle with its sources and Javadoc jars and publishes it.
 
 ## License
