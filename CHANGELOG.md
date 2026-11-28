@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- New `listFileJobs(limit, status, cursor)` for `GET /v1/verify/file`: one page of file jobs, newest first, as `FileJobPage` with `FileJobPage.Item` entries, `hasMore` and `nextCursor`.
+- `getFileJobStatus` accepts a timeout of 0-90 seconds (was 0-300). The server returns as soon as the job is completed, completed_with_warning, failed, cancelled or paused, with the same full status.
+- `FileJobResponse` gains `fileName` (second component, after `taskId`).
+- New `WebhookEvent.DOMAIN_SEARCH_COMPLETED` and `WebhookEvent.DOMAIN_SEARCH_BATCH_COMPLETED`.
+
 ## 1.0.0
 
 First release on Maven Central as `com.billionverify:billionverify-java`.

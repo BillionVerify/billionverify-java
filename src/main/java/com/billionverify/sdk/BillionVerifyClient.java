@@ -201,14 +201,15 @@ public class BillionVerifyClient implements AutoCloseable {
     /**
      * Status of a file job with long polling.
      *
-     * @param timeout seconds (0-300) the server may hold the request until the job ends; {@code null} for none
+     * @param timeout seconds (0-90) the server may hold the request; it returns as soon as the job is completed,
+     *                completed_with_warning, failed, cancelled or paused. {@code null} for none
      */
     public FileJobResponse getFileJobStatus(String jobId, Integer timeout) throws BillionVerifyException {
         HttpUrl.Builder url = urlBuilder("/v1/verify/file/" + id(jobId));
         Duration readTimeout = null;
         if (timeout != null) {
-            if (timeout < 0 || timeout > 300) {
-                throw new ValidationException("Timeout must be between 0 and 300 seconds");
+            if (timeout < 0 || timeout > 90) {
+                throw new ValidationException("Timeout must be between 0 and 90 seconds");
             }
             url.addQueryParameter("timeout", String.valueOf(timeout));
             if (timeout > 0) {
@@ -217,6 +218,22 @@ public class BillionVerifyClient implements AutoCloseable {
         }
         HttpUrl built = url.build();
         return parse(send(() -> authed(built).get().build(), readTimeout), FileJobResponse.class);
+    }
+
+    /** One page of file jobs, newest first. Any argument may be {@code null}; {@code limit} is 1-100 (default 20). */
+    public FileJobPage listFileJobs(Integer limit, String status, String cursor) throws BillionVerifyException {
+        HttpUrl.Builder url = urlBuilder("/v1/verify/file");
+        if (limit != null) {
+            url.addQueryParameter("limit", String.valueOf(limit));
+        }
+        if (status != null) {
+            url.addQueryParameter("status", status);
+        }
+        if (cursor != null) {
+            url.addQueryParameter("cursor", cursor);
+        }
+        HttpUrl built = url.build();
+        return parse(send(() -> authed(built).get().build(), null), FileJobPage.class);
     }
 
     /** Waits for a file job to end (or pause) with long polling, for at most ten minutes. */

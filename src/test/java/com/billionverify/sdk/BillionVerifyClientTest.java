@@ -220,7 +220,11 @@ class BillionVerifyClientTest {
         assertTrue(client.getFileJobStatus("job-1", 60).isSettled());
         assertEquals("/v1/verify/file/job-1?timeout=60", server.takeRequest().getPath());
 
-        assertThrows(ValidationException.class, () -> client.getFileJobStatus("job-1", 301));
+        server.enqueue(ok("{\"task_id\":\"job-1\",\"status\":\"completed\",\"file_name\":\"emails.csv\"}"));
+        assertEquals("emails.csv", client.getFileJobStatus("job-1", 90).fileName());
+        assertEquals("/v1/verify/file/job-1?timeout=90", server.takeRequest().getPath());
+
+        assertThrows(ValidationException.class, () -> client.getFileJobStatus("job-1", 91));
         assertThrows(ValidationException.class, () -> client.getFileJobStatus("job-1", -1));
     }
 
@@ -395,6 +399,14 @@ class BillionVerifyClientTest {
         assertTrue(body.contains("name=\"column_map\""));
         assertTrue(body.contains("{\"domain\":\"Company Website\"}"));
         assertTrue(body.contains("domain\nexample.com\n"));
+
+        server.enqueue(ok("{\"items\":[{\"task_id\":\"job-1\",\"status\":\"completed\",\"file_name\":\"emails.csv\",\"valid_emails\":8}],\"has_more\":true,\"next_cursor\":\"j2\"}"));
+        FileJobPage jobs = client.listFileJobs(5, "completed", "j1");
+        assertEquals("/v1/verify/file?limit=5&status=completed&cursor=j1", server.takeRequest().getPath());
+        assertEquals("emails.csv", jobs.items().get(0).fileName());
+        assertEquals(8, jobs.items().get(0).validEmails());
+        assertTrue(jobs.hasMore());
+        assertEquals("j2", jobs.nextCursor());
 
         server.enqueue(ok("{\"items\":[{\"batch_id\":\"b1\"}],\"has_more\":true,\"next_cursor\":\"c2\"}"));
         DomainSearch.BatchPage page = client.listDomainSearchBatches(5, "completed", "c1");

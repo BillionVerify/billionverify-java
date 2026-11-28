@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  */
 public record FileJobResponse(
     @JsonProperty("task_id") String taskId,
+    @JsonProperty("file_name") String fileName,
     @JsonProperty("status") String status,
     @JsonProperty("stage") String stage,
     @JsonProperty("pending_retry_emails") Integer pendingRetryEmails,

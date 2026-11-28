@@ -85,8 +85,13 @@ FileJobResponse job = client.waitForFileJobCompletion(upload.taskId(), Duration.
 job.status();                                   // "completed"
 job.deliverabilityBuckets().strictDeliverable();
 
-// Or check by hand. A timeout of 1-300 seconds makes the server hold the call until the job ends.
-client.getFileJobStatus(upload.taskId(), 60);
+// Or check by hand. A timeout of 1-90 seconds makes the server hold the call; it returns as soon
+// as the job ends or pauses.
+client.getFileJobStatus(upload.taskId(), 60).fileName();   // "emails.csv"
+
+// Jobs, newest first (one page; pass nextCursor() as the cursor while hasMore())
+FileJobPage page = client.listFileJobs(20, "completed", null);
+page.items().forEach(j -> System.out.println(j.taskId() + " " + j.fileName() + " " + j.status()));
 
 // The result CSV; filters combine with OR.
 byte[] csv = client.downloadFileResults(upload.taskId(),
@@ -108,12 +113,15 @@ client.getCredits().creditsBalance();
 
 ```java
 Webhook webhook = client.createWebhook("https://your-app.com/hooks/billionverify",
-    List.of(WebhookEvent.FILE_COMPLETED, WebhookEvent.FILE_FAILED));
+    List.of(WebhookEvent.FILE_COMPLETED, WebhookEvent.FILE_FAILED,
+        WebhookEvent.DOMAIN_SEARCH_COMPLETED, WebhookEvent.DOMAIN_SEARCH_BATCH_COMPLETED));
 webhook.secret();   // returned only now, store it
 
 client.listWebhooks();
 client.deleteWebhook(webhook.id());
 ```
+
+`DOMAIN_SEARCH_COMPLETED` (`domain_search.completed`) fires when a domain search ends and `DOMAIN_SEARCH_BATCH_COMPLETED` (`domain_search.batch_completed`) when a batch ends; both are sent for `completed`, `completed_with_warning` and `failed`, told apart by `data.status`. Every delivery carries an `X-Webhook-Delivery-ID` header; failed deliveries are retried, so handle the same ID arriving more than once.
 
 Verify every delivery before you trust it. The signature is an HMAC-SHA256 of `"<timestamp>.<raw body>"`, sent as `X-Webhook-Signature: sha256=<hex>`, with the time in `X-Webhook-Timestamp`:
 
