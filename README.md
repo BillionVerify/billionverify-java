@@ -4,6 +4,8 @@ Java client for the [BillionVerify](https://billionverify.com) email verificatio
 
 API reference: <https://billionverify.com/docs>
 
+Need to check a list without writing code? The free [BillionVerify Email Checker](https://billionverify.com/email-checker) checks lists of up to 1,000 addresses: it tests format, domain mail records, disposable domains and role names. No sign-up or credit card needed.
+
 ## Installation
 
 Java 17 or newer. The library is on Maven Central.
@@ -194,6 +196,11 @@ The library is published to Maven Central through the Central Portal under the v
 1. Set the version in `pom.xml` and `src/main/java/com/billionverify/sdk/Version.java`, update `CHANGELOG.md`, run `mvn verify`, commit.
 2. Tag and push: `git tag v1.1.0 && git push origin main v1.1.0`. The `Release` workflow checks that the tag matches the version, runs the tests and runs `mvn deploy -P release`. It needs the repository secrets `MAVEN_USERNAME` and `MAVEN_PASSWORD` (a Central Portal user token), `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`. It does nothing if that version is already on Maven Central.
 3. To release by hand: put the user token in a `central` server entry of `~/.m2/settings.xml`, have the signing key in your GPG keyring, then `mvn deploy -P release`. The `release` profile signs the artifacts; `central-publishing-maven-plugin` uploads the bundle with its sources and Javadoc jars and publishes it.
+
+## Related links
+
+- [BillionVerify Email Checker](https://billionverify.com/email-checker): free email checker to check if an email address is valid
+- [BillionVerify API documentation](https://billionverify.com/docs)
 
 ## License
 
